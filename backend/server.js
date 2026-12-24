@@ -15,7 +15,6 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const frontendDistPath = path.join(__dirname, '../frontend/dist');
 
 // 1. Load environment variables
 dotenv.config();
@@ -39,7 +38,7 @@ app.use(passport.initialize());
 // 5. CORS Setup for Cookie & Credential Security
 app.use(
   cors({
-    origin: true, // Allow requests from any origin (e.g. localhost:5173 or localhost:5000)
+    origin: true, // You can restrict this later to [process.env.CLIENT_URL, 'http://localhost:5173']
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma'],
@@ -52,7 +51,7 @@ app.use('/api', (req, res, next) => {
     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
     'Pragma': 'no-cache',
     'Expires': '0',
-    'Surrogate-Control': 'no-store'
+    'Surrogate-Control': 'no-store',
   });
   next();
 });
@@ -84,29 +83,30 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/admin', adminRoutes);
 
-// 8. Serve Static Uploaded Files & Built Frontend Assets
+// 8. Serve Static Uploaded Files
 const uploadsStaticPath = process.env.VERCEL
   ? path.join('/tmp', 'uploads')
   : path.join(__dirname, 'uploads');
 app.use('/uploads', express.static(uploadsStaticPath));
-app.use(express.static(frontendDistPath));
 
-// 9. SPA Routing Fallback for Frontend Routes (Serving index.html on backend URL)
-app.get('*', (req, res, next) => {
-  if (req.originalUrl.startsWith('/api')) {
-    return res.status(404).json({
-      success: false,
-      message: `API route ${req.originalUrl} not found`,
-    });
-  }
-  res.sendFile(path.join(frontendDistPath, 'index.html'), (err) => {
-    if (err) {
-      next(err);
-    }
+// 9. Root Health Check (so visiting the backend URL directly returns JSON)
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Project Vault v2 API is running',
+    health: '/api/health',
   });
 });
 
-// 10. Global Centralized Error Middleware
+// 10. 404 Fallback for Unknown Routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.originalUrl} not found`,
+  });
+});
+
+// 11. Global Centralized Error Middleware
 app.use((err, req, res, next) => {
   console.error('Server Exception Stack:', err.stack);
   res.status(err.statusCode || 500).json({
@@ -116,17 +116,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-
-
 const PORT = process.env.PORT || 5000;
-
-
-if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(path.join(__dirname, '../frontend/dist')));
-  app.get('*', (req, res) => {
-    res.sendFile(path.resolve(__dirname, '../frontend/dist', 'index.html'));
-  });
-}
 
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
@@ -139,10 +129,6 @@ if (!process.env.VERCEL) {
     await stopAllSandboxes();
     process.exit(0);
   };
-
-  app.get('/', (req, res) => {
-  res.json({ success: true, message: 'Project Vault API is running' });
-});
 
   process.on('SIGINT', () => handleShutdown('SIGINT'));
   process.on('SIGTERM', () => handleShutdown('SIGTERM'));
