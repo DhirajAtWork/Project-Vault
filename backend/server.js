@@ -140,6 +140,10 @@ if (!process.env.VERCEL) {
     process.exit(0);
   };
 
+  app.get('/', (req, res) => {
+  res.json({ success: true, message: 'Project Vault API is running' });
+});
+
   process.on('SIGINT', () => handleShutdown('SIGINT'));
   process.on('SIGTERM', () => handleShutdown('SIGTERM'));
 }
